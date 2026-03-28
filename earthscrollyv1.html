@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Earth: Evolution in Motion</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%;
+            background-color: #000000; 
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            overflow-x: hidden;
+            height: 1000vh;
+        }
+
+        #webgl-canvas {
+            position: fixed; top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            z-index: 0; pointer-events: none;
+            transition: filter 0.25s linear;
+        }
+
+        /* Eye Overload Effect */
+        #webgl-canvas.overload {
+            filter: contrast(1.8) brightness(1.4) saturate(0) blur(4px);
+        }
+
+        #vignette {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle at center, transparent 30%, rgba(0,0,0,1.0) 140%);
+            pointer-events: none; z-index: 2;
+            animation: vignette-breathing 6s infinite ease-in-out;
+        }
+
+        @keyframes vignette-breathing {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1.0; }
+        }
+
+        .scroll-progress {
+            position: fixed; top: 50%; left: 3rem; transform: translateY(-50%);
+            width: 1px; height: 35vh; background: rgba(255,255,255,0.05); z-index: 10;
+        }
+
+        #progress-bar {
+            width: 100%; height: 0%; 
+            background: #ffffff; 
+            transition: height 0.05s linear;
+        }
+
+        #ui-layer {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 10; pointer-events: none;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .cinematic-text {
+            position: absolute; width: 100%; padding: 0 10%; box-sizing: border-box;
+            opacity: 0; transform: translateY(30px); filter: blur(20px);
+            transition: opacity 2s cubic-bezier(0.2, 0, 0.2, 1), transform 2s cubic-bezier(0.2, 0, 0.2, 1), filter 2s cubic-bezier(0.2, 0, 0.2, 1);
+            text-shadow: 0 10px 50px rgba(0,0,0,1.0), 0 0 20px rgba(255,255,255,0.1);
+        }
+
+        .cinematic-text.visible {
+            opacity: 1; transform: translateY(0); filter: blur(0);
+        }
+
+        #text-bridge {
+            font-size: 2.22rem; font-weight: 300; letter-spacing: 12px; color: rgba(255,255,255,0.6);
+            text-align: center; width: 100%; position: absolute;
+            opacity: 0; transform: translateY(10px);
+            transition: opacity 3.5s ease, transform 4s ease-out, filter 4s ease;
+            filter: blur(15px);
+            text-transform: uppercase;
+        }
+        #text-bridge.visible { opacity: 1; transform: translateY(0); filter: blur(0); }
+
+        #text-signature {
+            font-size: 2.22rem; font-weight: 300; letter-spacing: 15px; color: rgba(255,255,255,0.8);
+            text-shadow: 0 0 40px rgba(255,255,255,0.3);
+            text-align: center; width: 100%; position: absolute;
+            opacity: 0; transform: scale(0.95) translateY(10px);
+            transition: opacity 3.5s ease, transform 4s ease-out, filter 4s ease;
+            filter: blur(10px);
+        }
+        #text-signature.visible { opacity: 1; transform: scale(1.0) translateY(0); filter: blur(0); }
+
+        @keyframes cinematic-breathing {
+            0% { transform: scale(0.92); letter-spacing: -2px; opacity: 0; filter: blur(15px); }
+            50% { transform: scale(1.05); letter-spacing: 6px; opacity: 1; filter: blur(0); text-shadow: 0 0 40px rgba(255,255,255,0.8); }
+            100% { transform: scale(1); letter-spacing: 3px; opacity: 1; filter: blur(0); }
+        }
+
+        @keyframes glow-pulse {
+            0%, 100% { text-shadow: 0 0 15px rgba(255,255,255,0.2); }
+            50% { text-shadow: 0 0 45px rgba(255,255,255,0.6), 0 0 90px rgba(255,255,255,0.3); }
+        }
+
+        #text-0.visible h1 {
+            animation: cinematic-breathing 4s cubic-bezier(0.4, 0, 0.2, 1) forwards, glow-pulse 4s 4s infinite ease-in-out;
+        }
+
+        .data-strip {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem; color: rgba(255,255,255,0.3);
+            text-transform: uppercase; letter-spacing: 3px;
+            margin-top: 2rem; display: flex; gap: 3rem;
+            justify-content: inherit; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 1.2rem;
+            transition: opacity 1.5s ease;
+        }
+
+        .data-point { display: flex; flex-direction: column; gap: 6px; }
+        .data-label { color: rgba(255,255,255,0.2); font-weight: 700; font-size: 0.6rem; }
+        .data-value { color: #ffffff; font-weight: 400; }
+
+        .cinematic-text.left { text-align: left; }
+        .cinematic-text.right { text-align: right; }
+        .cinematic-text.center { text-align: center; }
+
+        h1, h2 { 
+            font-weight: 700; margin-bottom: 0; color: #ffffff; 
+            line-height: 0.92; letter-spacing: -6px; text-transform: uppercase;
+        }
+        h1 { font-size: 9rem; }
+        h2 { font-size: 7.2rem; }
+        
+        .sub-header {
+            font-size: 1.8rem; font-weight: 300; letter-spacing: 12px; text-transform: uppercase; color: rgba(255,255,255,0.5);
+            margin-top: 5px; padding-bottom: 12px; display: block;
+        }
+
+        #audio-status {
+            position: fixed; bottom: 2rem; right: 2rem; 
+            font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: rgba(255,255,255,0.15);
+            text-transform: uppercase; letter-spacing: 2px; z-index: 100;
+        }
+
+        #flashbang {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #ffffff; z-index: 5; opacity: 0; pointer-events: none;
+            transition: opacity 0.1s linear;
+            mix-blend-mode: screen;
+        }
+    </style>
+</head>
+<body>
+    <div id="vignette"></div>
+    <div id="flashbang"></div>
+    <div class="scroll-progress"><div id="progress-bar"></div></div>
+    
+    <div id="ui-layer">
+        <div id="text-bridge">From this… everything forms</div>
+        <div id="text-signature">EVERYTHING YOU KNOW... BEGAN HERE</div>
+        <div id="text-0" class="cinematic-text center">
+            <h1>In the beginning...</h1>
+            <span class="sub-header">13.8 Billion Years Ago</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">State</span><span class="data-value">Singularity</span></div>
+                <div class="data-point"><span class="data-label">Temp</span><span class="data-value">Infinite</span></div>
+                <div class="data-point"><span class="data-label">Event</span><span class="data-value">Big Bang</span></div>
+            </div>
+        </div>
+        <div id="text-1" class="cinematic-text right">
+            <h1>The Molten Birth</h1>
+            <span class="sub-header">4.5 Billion Years Ago</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Surface</span><span class="data-value">Liquid Magma</span></div>
+                <div class="data-point"><span class="data-label">Atmosphere</span><span class="data-value">CO2 / N2</span></div>
+                <div class="data-point"><span class="data-label">Status</span><span class="data-value">Violent</span></div>
+            </div>
+        </div>
+        <div id="text-2" class="cinematic-text left">
+            <h2>The Surface Cools</h2>
+            <span class="sub-header">Millions of Years Pass</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Process</span><span class="data-value">Crystallization</span></div>
+                <div class="data-point"><span class="data-label">Crust</span><span class="data-value">Basaltic Layer</span></div>
+                <div class="data-point"><span class="data-label">Temp</span><span class="data-value">Decreasing</span></div>
+            </div>
+        </div>
+        <div id="text-3" class="cinematic-text right">
+            <h2>The Great Deluge</h2>
+            <span class="sub-header">Water Gathers</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Ocean</span><span class="data-value">Global Coverage</span></div>
+                <div class="data-point"><span class="data-label">pH Level</span><span class="data-value">Highly Acidic</span></div>
+                <div class="data-point"><span class="data-label">Climate</span><span class="data-value">Continuous Rain</span></div>
+            </div>
+        </div>
+        <div id="text-4" class="cinematic-text left">
+            <h2>The Spark of Life</h2>
+            <span class="sub-header">3.5 Billion Years Ago</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Origin</span><span class="data-value">Thermal Vents</span></div>
+                <div class="data-point"><span class="data-label">Entity</span><span class="data-value">Prokaryotes</span></div>
+                <div class="data-point"><span class="data-label">Energy</span><span class="data-value">Chemosynthesis</span></div>
+            </div>
+        </div>
+        <div id="text-5" class="cinematic-text right">
+            <h2>Kingdom of Giants</h2>
+            <span class="sub-header">230 Million Years Ago</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Fauna</span><span class="data-value">Dinosauria</span></div>
+                <div class="data-point"><span class="data-label">O2 Level</span><span class="data-value">~30%</span></div>
+                <div class="data-point"><span class="data-label">Pangea</span><span class="data-value">Fragmentation</span></div>
+            </div>
+        </div>
+        <div id="text-6" class="cinematic-text center">
+            <h2>Terminal Event</h2>
+            <span class="sub-header">66 Million Years Ago</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Impact</span><span class="data-value">Chicxulub</span></div>
+                <div class="data-point"><span class="data-label">Yield</span><span class="data-value">100 Teratonnes</span></div>
+                <div class="data-point"><span class="data-label">Outcome</span><span class="data-value">Mass Extinction</span></div>
+            </div>
+        </div>
+        <div id="text-7" class="cinematic-text left">
+            <h2>Global Silence</h2>
+            <span class="sub-header">Recovering</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Status</span><span class="data-value">Nuclear Winter</span></div>
+                <div class="data-point"><span class="data-label">Light</span><span class="data-value">Obscured</span></div>
+            </div>
+        </div>
+        <div id="text-8" class="cinematic-text right">
+            <h2>The Anthropocene</h2>
+            <span class="sub-header">A Brief Moment</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Species</span><span class="data-value">Homo Sapiens</span></div>
+                <div class="data-point"><span class="data-label">Tech</span><span class="data-value">Exponential</span></div>
+                <div class="data-point"><span class="data-label">Impact</span><span class="data-value">Global Scale</span></div>
+            </div>
+        </div>
+        <div id="text-9" class="cinematic-text center">
+            <h2>The Current Era</h2>
+            <span class="sub-header">Where We Stand</span>
+            <div class="data-strip">
+                <div class="data-point"><span class="data-label">Status</span><span class="data-value">Critical Juncture</span></div>
+                <div class="data-point"><span class="data-label">Path</span><span class="data-value">To Be Written</span></div>
+            </div>
+        </div>
+        <div id="text-10" class="cinematic-text center">
+            <h2>And this story...<br>is still being written</h2>
+        </div>
+    </div>
+
+    <canvas id="webgl-canvas"></canvas>
+
+    <script>
+        setupCinematicEarth();
+
+        function setupCinematicEarth() {
+            const canvas = document.getElementById('webgl-canvas');
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000); 
+
+            const isMobile = window.innerWidth < 768;
+
+            const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, 15);
+            
+            const currentCamPos = new THREE.Vector3(0, 0, 15);
+            const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1 : 2));
+
+
+
+            // ==========================================
+            // LIGHTING
+            // ==========================================
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.0); scene.add(ambientLight);
+            const sunLight = new THREE.DirectionalLight(0xffffff, 0.0); sunLight.position.set(20, 10, 10); scene.add(sunLight);
+            const impactLight = new THREE.PointLight(0xffffff, 0, 100); scene.add(impactLight);
+
+            // ==========================================
+            // GEOMETRY RESTORATION + NEW REFINEMENTS
+            // ==========================================
+            
+            // 1. Parallax Stars (3 Layers)
+            function crStars(count, size, color) {
+                const geo = new THREE.BufferGeometry(), pos = new Float32Array(count * 3);
+                for(let i=0; i<count*3; i++) pos[i] = (Math.random() - 0.5) * 400;
+                geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                return new THREE.Points(geo, new THREE.PointsMaterial({ size: size, color: color, transparent: true, opacity: 0 }));
+            }
+            const starsN = crStars(isMobile ? 1000 : 2500, 0.12, 0xffffff);
+            const starsM = crStars(isMobile ? 2000 : 5000, 0.05, 0xbbbbbb);
+            const starsF = crStars(isMobile ? 3000 : 8000, 0.02, 0x888888);
+            scene.add(starsN, starsM, starsF);
+
+            // 2. Physical Debris Swirl (18-30%)
+            const debCount = isMobile ? 1200 : 4000;
+            const debGeo = new THREE.BufferGeometry(), debPos = new Float32Array(debCount * 3);
+            const debMetaData = []; // To store individual orbital phase/radius
+            for(let i=0; i<debCount; i++) {
+                const r = 10 + Math.random() * 15, theta = Math.random()*Math.PI*2, phi = Math.random()*Math.PI;
+                debPos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+                debPos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+                debPos[i*3+2] = r * Math.cos(phi);
+                debMetaData.push({ r: r, theta: theta, phi: phi, speed: 0.5 + Math.random() * 1.5 });
+            }
+            debGeo.setAttribute('position', new THREE.BufferAttribute(debPos, 3));
+            const gatheringDebris = new THREE.Points(debGeo, new THREE.PointsMaterial({ size: 0.05, color: 0xffaa44, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+            scene.add(gatheringDebris);
+
+            // 3. Earth System with Axis Wobble and Transition Styles
+            const earthGroup = new THREE.Group(); scene.add(earthGroup); earthGroup.scale.setScalar(0.001);
+            earthGroup.rotation.z = Math.PI * 0.1; // Axis tilt start
+            
+            const texLoader = new THREE.TextureLoader(); texLoader.crossOrigin = 'Anonymous';
+            const earthTex = texLoader.load('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg');
+            const nightTex = texLoader.load('https://unpkg.com/three-globe/example/img/earth-night.jpg');
+            const bumpTex = texLoader.load('https://unpkg.com/three-globe/example/img/earth-topology.png');
+
+            const earthMat = new THREE.MeshStandardMaterial({ map: earthTex, bumpMap: bumpTex, bumpScale: 0.2, roughness: 1.0, color: 0x2a1a12 });
+            const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(2, 64, 64), earthMat);
+            earthMesh.rotation.y = -Math.PI / 1.5; earthGroup.add(earthMesh);
+
+            const moltenMat = new THREE.MeshStandardMaterial({
+                color: 0x220000,
+                emissive: 0xff4500,
+                emissiveIntensity: 2.5,
+                roughness: 0.9,
+                metalness: 0.0,
+                transparent: true,
+                opacity: 0,
+                blending: THREE.AdditiveBlending
+            });
+            const moltenOverlay = new THREE.Mesh(new THREE.SphereGeometry(2.003, 64, 64), moltenMat); earthGroup.add(moltenOverlay);
+
+            const cityOverlay = new THREE.Mesh(new THREE.SphereGeometry(2.006, 64, 64), new THREE.MeshBasicMaterial({ map: nightTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+            cityOverlay.rotation.y = -Math.PI / 1.5; earthGroup.add(cityOverlay);
+            const atmosOuter = new THREE.Mesh(new THREE.SphereGeometry(2.1, 64, 64), new THREE.MeshBasicMaterial({ color: 0x4dabf7, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false }));
+            earthGroup.add(atmosOuter);
+
+            // 4. Asteroid Rain (30-50%)
+            const rainCount = 15;
+            const rainSys = new THREE.Group();
+            for(let i=0; i<rainCount; i++) {
+                const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0 }));
+                rainSys.add(rock);
+            }
+            scene.add(rainSys);
+
+            // 5. Restore Weighted Meteor System (85%)
+            const asteroidSys = new THREE.Group();
+            const asteroidRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3, 1), new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 1.0, emissive: 0xff2200, emissiveIntensity: 2.5 }));
+            asteroidSys.add(asteroidRock);
+            const astTrailGeo = new THREE.BufferGeometry(), astTrailPos = new Float32Array(500 * 3);
+            for(let i=0; i<1500; i++) astTrailPos[i] = (Math.random()-0.5)*0.8;
+            astTrailGeo.setAttribute('position', new THREE.BufferAttribute(astTrailPos, 3));
+            asteroidSys.add(new THREE.Points(astTrailGeo, new THREE.PointsMaterial({ size: 0.1, color: 0xff5500, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending })));
+            scene.add(asteroidSys); asteroidSys.visible = false;
+
+            const crater = new THREE.Mesh(new THREE.CircleGeometry(0.28, 32), new THREE.MeshBasicMaterial({ color: 0xff2200, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+            earthGroup.add(crater);
+
+            // ==========================================
+            // EFFECTS
+            // ==========================================
+            const shockwave = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.15, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+            scene.add(shockwave);
+            const explosionBurst = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 0.08, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+            const burstCount = 3000, bPos = new Float32Array(burstCount*3), bVelo = new Float32Array(burstCount*3);
+            for(let i=0; i<burstCount; i++) {
+                const r = Math.random()*Math.PI*2, p = Math.random()*Math.PI, s = 0.1+Math.random()*0.8;
+                bVelo[i*3] = Math.sin(p)*Math.cos(r)*s; bVelo[i*3+1] = Math.sin(p)*Math.sin(r)*s; bVelo[i*3+2] = Math.cos(p)*s;
+            }
+            explosionBurst.geometry.setAttribute('position', new THREE.BufferAttribute(bPos, 3)); scene.add(explosionBurst);
+
+            const steamParticles = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 0.06, color: 0xdddddd, transparent: true, opacity: 0 }));
+            const sCount = 800, sPos = new Float32Array(sCount*3); 
+            for(let i=0; i<sCount*3; i++) sPos[i] = (Math.random()-0.5)*5;
+            steamParticles.geometry.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); scene.add(steamParticles);
+
+            const dualParticles = new THREE.Group();
+            const bbP1 = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), new THREE.MeshBasicMaterial({ color: 0xff1111 })), bbP2 = new THREE.Mesh(bbP1.geometry, new THREE.MeshBasicMaterial({ color: 0x1111ff }));
+            dualParticles.add(bbP1, bbP2); scene.add(dualParticles);
+
+            // ==========================================
+            // ANIMATION ROUTER REFINED
+            // ==========================================
+            let scrollP = 0, targetScroll = 0, cameraShake = 0, craterPlaced = false;
+            
+            const innerCore = new THREE.Mesh(new THREE.SphereGeometry(2.001, 64, 64), new THREE.MeshBasicMaterial({ color: 0xff2200, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
+            earthGroup.add(innerCore);
+            const clock = new THREE.Clock();
+            const trigs = [
+                { id: 'text-0', s: 0.00, e: 0.05 },
+                { id: 'text-bridge', s: 0.12, e: 0.18 },
+                { id: 'text-1', s: 0.30, e: 0.45 },
+                { id: 'text-2', s: 0.50, e: 0.62 },
+                { id: 'text-3', s: 0.65, e: 0.72 },
+                { id: 'text-4', s: 0.73, e: 0.78 },
+                { id: 'text-5', s: 0.79, e: 0.84 },
+                { id: 'text-6', s: 0.85, e: 0.89 },
+                { id: 'text-7', s: 0.90, e: 0.92 },
+                { id: 'text-8', s: 0.93, e: 0.96 },
+                { id: 'text-9', s: 0.965, e: 0.985 },
+                { id: 'text-10', s: 0.99, e: 1.05 } 
+            ];
+
+            window.addEventListener('scroll', () => {
+                targetScroll = Math.min(Math.max(window.scrollY / (document.documentElement.scrollHeight - window.innerHeight), 0), 1);
+            });
+
+            const impactWorldPos = new THREE.Vector3(1.1, 0.9, 1.4);
+            let tFov = 40;
+
+            function animate() {
+                const time = clock.getElapsedTime();
+                scrollP += (targetScroll - scrollP) * 0.08;
+                const p = scrollP;
+                let tCamZ = 15, tStars = 0, tMolten = 0, tScale = 0.001, tSun = 0, tAtmos = 0, tCity = 0, rotS = 0.001, tDrift = 1.0;
+                
+                document.getElementById('progress-bar').style.height = `${p * 100}%`;
+                trigs.forEach(t => { 
+                    const el = document.getElementById(t.id);
+                    if(p >= t.s && p <= t.e) el.classList.add('visible'); else el.classList.remove('visible');
+                });
+                const sig = document.getElementById('text-signature');
+                if(p > 0.18 && p < 0.25) sig.classList.add('visible'); else sig.classList.remove('visible');
+                
+                dualParticles.visible = false; shockwave.visible = false; explosionBurst.material.opacity = 0; 
+                gatheringDebris.material.opacity = 0; asteroidSys.visible = false; canvas.classList.remove('overload');
+                
+                // Reset rain visual
+                rainSys.children.forEach(r => r.material.opacity = 0);
+
+                if (p < 0.05) {
+                    tCamZ = 15 - (p * 20); // Dynamic push in
+                } 
+                else if (p < 0.10) {
+                    dualParticles.visible = true;
+                    const lp = (p - 0.05) / 0.05, dist = 6 * (1 - Math.pow(lp, 3));
+                    bbP1.position.set(-dist, Math.sin(time*12)*0.02, 0); bbP2.position.set(dist, Math.cos(time*10)*0.02, 0);
+                    tCamZ = 14; cameraShake = lp * 0.08;
+                }
+                else if (p < 0.12) {
+                    const lp = (p - 0.10) / 0.02, flash = document.getElementById('flashbang');
+                    if(lp < 0.15) { flash.style.opacity = '1'; cameraShake = 2.8; tCamZ = 14 + lp*30; canvas.classList.add('overload'); }
+                    else { flash.style.opacity = (1.5 - lp*5).toString(); cameraShake = (1-lp)*2; tCamZ = 15; }
+                    shockwave.visible = true; shockwave.material.opacity = lp < 0.4 ? 1-lp*2.5 : 0; shockwave.scale.setScalar(lp * 70);
+                    tFov = 40 + (1 - Math.abs(lp - 0.5) * 2) * 15;
+                    explosionBurst.material.opacity = Math.max(0, 1.2 - lp*2); 
+                    const bPosArr = explosionBurst.geometry.attributes.position.array;
+                    for(let i=0; i<burstCount*3; i++) bPosArr[i] = bVelo[i] * lp * 85; 
+                    explosionBurst.geometry.attributes.position.needsUpdate = true;
+                    impactLight.intensity = lp < 0.1 ? 600 : (1 - lp) * 100;
+                }
+                else if (p < 0.18) {
+                    // NARRATIVE BRIDGE + STILLNESS
+                    tCamZ = 15; tStars = (p - 0.12) * 4; tDrift = 0.05; // Stillness
+                }
+                else if (p < 0.30) {
+                    // PHYSICAL DEBRIS SWIRL
+                    const lp = (p - 0.18) / 0.12; tCamZ = 15 - lp * 6; tStars = 0.8;
+                    gatheringDebris.material.opacity = lp < 0.2 ? lp*5 : (lp > 0.8 ? (1-lp)*5 : 1);
+                    const dPosArr = gatheringDebris.geometry.attributes.position.array;
+                    for(let i=0; i<debCount; i++) {
+                        const meta = debMetaData[i], idx = i*3;
+                        const currTheta = meta.theta + time * meta.speed * (1-lp);
+                        const currR = meta.r * (1 - lp);
+                        dPosArr[idx] = currR * Math.sin(meta.phi) * Math.cos(currTheta);
+                        dPosArr[idx+1] = currR * Math.sin(meta.phi) * Math.sin(currTheta);
+                        dPosArr[idx+2] = currR * Math.cos(meta.phi);
+                    }
+                    gatheringDebris.geometry.attributes.position.needsUpdate = true;
+                }
+                else if (p < 0.50) {
+                    // UNSTABLE MOLTEN + RAIN
+                    const lp = (p - 0.30) / 0.20; tScale = 1; tCamZ = 9; tStars = 0.8; rotS = 0.015;
+                    tMolten = 0.9;
+                    tSun = 0.12; 
+                    const slowPulse = 1.0 + Math.sin(time * 0.8) * 0.01;
+                    moltenOverlay.scale.setScalar(slowPulse);
+                    // Point 6: Molten instability
+                    moltenMat.emissiveIntensity = 2.2 + (Math.random() > 0.95 ? Math.random() * 0.5 : 0);
+                    earthMat.bumpScale = 0.2;
+                    earthMat.color.set(0x2a1a12);
+                    
+                    // Asteroid Rain
+                    rainSys.children.forEach((r, idx) => {
+                        const offset = (idx / rainCount);
+                        const rLoop = (time * 0.5 + offset) % 1;
+                        if(rLoop < 0.1) {
+                            r.material.opacity = 1;
+                            const tAngle = idx * 2.5; const rAngle = idx * 1.5;
+                            const rStart = 8 * (1-rLoop*10);
+                            r.position.set(Math.cos(tAngle)*rStart, Math.sin(rAngle)*rStart, Math.sin(tAngle)*rStart);
+                            if(rLoop < 0.02) cameraShake += 0.04; // Add a lil shake on impact
+                        }
+                    });
+                }
+                else if (p < 0.65) {
+                    // COOLING + CONTINENT TRANSITION (Dark Lava -> Earth)
+                    const lp = (p - 0.50) / 0.15; tScale = 1; tCamZ = 9 - lp; tStars = 0.8; rotS = 0.006;
+                    tMolten = Math.max(0, 0.9 - lp * 1.5); tSun = lp * 2.8; 
+                    
+                    // Point 7: Water formation emphasis
+                    const isWaterSpike = lp > 0.85;
+                    tAtmos = lp * 0.45 + (isWaterSpike ? Math.sin((lp-0.85)/0.15 * Math.PI) * 0.3 : 0);
+                    atmosOuter.material.color.setHex(isWaterSpike ? 0x2266ff : 0x4dabf7);
+                    
+                    earthMat.bumpScale = 0.2 + (lp * 0.22); earthMat.roughness = 1.0 - lp * 0.25;
+                    // Color Lerp: Dark Lava to White
+                    earthMat.color.lerpColors(new THREE.Color(0x2a1a12), new THREE.Color(0xffffff), lp);
+                    
+                    steamParticles.material.opacity = lp < 0.5 ? lp : (1-lp);
+                    const sPosArr = steamParticles.geometry.attributes.position.array;
+                    for(let i=0; i<sCount*3; i+=3) { 
+                        // Point 8: organic steam variation
+                        sPosArr[i+1] += 0.02 + Math.abs(Math.sin(i))*0.02; // Rise
+                        sPosArr[i] += Math.sin(time*2 + i)*0.01; // Jitter
+                        if(sPosArr[i+1]>2.5) sPosArr[i+1]=-1.5; 
+                    }
+                    steamParticles.geometry.attributes.position.needsUpdate = true;
+                }
+                else if (p < 0.90) {
+                    const lp = (p - 0.65) / 0.25; tScale = 1; tCamZ = 8; tStars = 0.8; tSun = 2.8; tAtmos = 0.45; rotS = 0.002;
+                    earthMat.bumpScale = 0.42; earthMat.roughness = 0.75;
+                    earthMat.color.set(0xffffff);
+                    if(p > 0.82 && p < 0.88) {
+                        const mp = (p-0.82)/0.06; asteroidSys.visible = true;
+                        const aP = mp < 0.85 ? Math.pow(mp/0.85, 2.5)*0.98 : 0.98 + ((mp-0.85)/0.15)*0.02;
+                        asteroidSys.position.lerpVectors(new THREE.Vector3(14,12,-10), impactWorldPos, aP);
+                        if(mp > 0.98) {
+                            if(!craterPlaced) {
+                                craterPlaced = true; cameraShake = 12; // Point 9: Enhanced impact shake
+                                const flash = document.getElementById('flashbang'); flash.style.opacity = '1';
+                                setTimeout(() => flash.style.opacity = '0', 400); // Point 9: Increased flash duration
+                                crater.position.copy(impactWorldPos.clone().applyMatrix4(earthGroup.matrixWorld.clone().invert()));
+                                crater.lookAt(0,0,0); crater.material.opacity=1;
+                            }
+                            rotS = 0; // Point 9: Absolute rotation freeze for a moment
+                        }
+                    } else if(p > 0.88) { rotS = 0.0006; }
+                }
+                else {
+                    const lp = (p-0.90)/0.10; tScale = 1; tCamZ = 8 - lp*2; tStars = 0.8; tSun = 3.2; tAtmos = 0.5; rotS = 0.003;
+                    if(p > 0.95) tCity = (p-0.95)*12;
+                }
+
+                // FOV Transition
+                if(p >= 0.12) camera.fov = THREE.MathUtils.lerp(camera.fov, 40, 0.1); 
+                else camera.fov = tFov;
+                camera.updateProjectionMatrix();
+
+                // PHYSICS & AXIS WOBBLE
+                currentCamPos.z = THREE.MathUtils.lerp(currentCamPos.z, tCamZ, 0.05);
+                earthGroup.scale.setScalar(THREE.MathUtils.lerp(earthGroup.scale.x, tScale, 0.06));
+                
+                // Axis Wobble (Tilted rotation)
+                earthGroup.rotation.x = Math.sin(time * 0.2) * 0.05;
+                earthGroup.rotation.z = Math.PI * 0.1 + Math.cos(time * 0.15) * 0.05;
+                earthGroup.rotation.y += rotS;
+
+                // Point 3: Twinkle + Depth Drift
+                const twnkl = 1.0 + Math.sin(time * 2) * 0.2;
+                starsN.material.opacity = Math.min(tStars * twnkl, 0.85);
+                starsM.material.opacity = starsF.material.opacity = Math.min(tStars, 0.85);
+                starsN.rotation.y += 0.0006; starsM.rotation.y += 0.0002; starsF.rotation.y += 0.00004;
+                starsN.rotation.x += 0.0001; starsM.rotation.x += 0.00005; // Depth drift
+
+                sunLight.intensity = THREE.MathUtils.lerp(sunLight.intensity, tSun, 0.05);
+                moltenOverlay.material.opacity = THREE.MathUtils.lerp(moltenOverlay.material.opacity, tMolten, 0.03);
+                innerCore.material.opacity = moltenOverlay.material.opacity;
+                atmosOuter.material.opacity = THREE.MathUtils.lerp(atmosOuter.material.opacity, tAtmos, 0.05);
+                cityOverlay.material.opacity = THREE.MathUtils.lerp(cityOverlay.material.opacity, tCity, 0.06);
+
+                // Drift Amplitude Logic
+                currentCamPos.x = Math.sin(time*0.5)*0.25 * tDrift; 
+                currentCamPos.y = Math.cos(time*0.4)*0.25 * tDrift;
+
+                if(cameraShake > 0.01) { 
+                    camera.position.set(currentCamPos.x+(Math.random()-0.5)*cameraShake, currentCamPos.y+(Math.random()-0.5)*cameraShake, currentCamPos.z+(Math.random()-0.5)*cameraShake); 
+                    cameraShake *= 0.95; 
+                }
+                else {
+                    camera.position.copy(currentCamPos);
+                    // Point 10: Camera imperfection
+                    camera.position.x += Math.sin(time * 3.5) * 0.008;
+                    camera.position.y += Math.cos(time * 2.8) * 0.008;
+                }
+                
+                camera.lookAt(0,0,0); renderer.render(scene, camera);
+                requestAnimationFrame(animate);
+            }
+            animate();
+            window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+        }
+    </script>
+</body>
+</html>
